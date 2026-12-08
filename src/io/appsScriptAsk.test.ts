@@ -43,6 +43,15 @@ describe('ask', () => {
     expect(err.message).not.toContain('sk-test');
   });
 
+  it('says how to grant the missing permission when the script may not reach outside services', async () => {
+    const { env, cfg } = linkedSheet();
+    setUpModel(env);
+    env.setModel(() => { throw new Error('你沒有呼叫「UrlFetchApp.fetch」的權限。必要權限：https://www.googleapis.com/auth/script.external_request'); });
+    const err = (await askModel(cfg, messages).catch(e => e)) as SheetsError;
+    expect(err.message).toContain('setupKnowledgeDoc');
+    expect(err.message).toContain('全部勾選');
+  });
+
   it('still needs the right secret', () => {
     const env = makeEnv('right');
     setUpModel(env);

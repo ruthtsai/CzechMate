@@ -50,7 +50,8 @@ export function AskGuide({ supported, askReady, docUrl }: { supported: boolean; 
             <ol className="small" style={{ margin: 0, paddingLeft: '1.3em', display: 'flex', flexDirection: 'column', gap: 6 }}>
               <li>在 Apps Script 編輯器左側按齒輪「專案設定」，捲到最下面「指令碼屬性」，按「新增指令碼屬性」。</li>
               <li>加入下面三個屬性（名稱要完全一樣），按「儲存指令碼屬性」。金鑰只貼在這裡，不要貼到其他地方。</li>
-              <li>回到這裡按「測試連線」。這一步不用重新部署。</li>
+              <li>在編輯器上方的函式選單選「setupKnowledgeDoc」，按「執行」。授權畫面要按「全選」，確認「連線至外部服務」有勾，腳本才連得到語言模型。</li>
+              <li>「部署 › 管理部署作業 › 編輯 › 版本：新版本 › 部署」，再回到這裡按「測試連線」。</li>
             </ol>
             <table className="fields">
               <tbody>
@@ -80,7 +81,7 @@ export function AskGuide({ supported, askReady, docUrl }: { supported: boolean; 
           supported && (
             <ol className="small" style={{ margin: 0, paddingLeft: '1.3em', display: 'flex', flexDirection: 'column', gap: 6 }}>
               <li>在 Apps Script 編輯器上方的函式選單選「setupKnowledgeDoc」，按「執行」。</li>
-              <li>第一次會要求授權（建立文件、設定每小時觸發器），照畫面允許。</li>
+              <li>第一次會要求授權（建立文件、設定每小時觸發器、下載 HackMD 筆記），授權畫面按「全選」再允許。</li>
               <li>回到這裡按「測試連線」，就會出現文件連結。</li>
             </ol>
           )

@@ -521,13 +521,22 @@ function ask_(messages) {
   });
   if (size > MAX_ASK_CHARS) return { ok: false, error: 'protocol', message: '問題附帶的資料太長。' };
 
-  var res = UrlFetchApp.fetch(cfg.base + '/chat/completions', {
-    method: 'post',
-    contentType: 'application/json',
-    headers: { Authorization: 'Bearer ' + cfg.key },
-    payload: JSON.stringify({ model: cfg.model, messages: clean, temperature: 0.2 }),
-    muteHttpExceptions: true
-  });
+  var res;
+  try {
+    res = UrlFetchApp.fetch(cfg.base + '/chat/completions', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + cfg.key },
+      payload: JSON.stringify({ model: cfg.model, messages: clean, temperature: 0.2 }),
+      muteHttpExceptions: true
+    });
+  } catch (err) {
+    var msg = String(err && err.message || err);
+    if (/external_request|UrlFetchApp/.test(msg)) {
+      return { ok: false, error: 'llm', message: '腳本還沒有「連線至外部服務」的權限。請在 Apps Script 編輯器執行 setupKnowledgeDoc，授權畫面全部勾選，再部署新版本。' };
+    }
+    return { ok: false, error: 'llm', message: '連不到語言模型：' + msg.slice(0, 160) };
+  }
   var code = res.getResponseCode();
   var body = res.getContentText();
   if (code !== 200) {
@@ -551,7 +560,7 @@ function ask_(messages) {
 }
 
 /* ---------- Claude 知識庫：每小時把資源整理成一份 Google 文件（不含記帳） ---------- */
-// 第一次使用：在編輯器上方選「setupKnowledgeDoc」，按「執行」並授權。執行紀錄會印出文件網址。
+// 第一次使用：在編輯器上方選「setupKnowledgeDoc」，按「執行」並授權（全部勾選）。執行紀錄會印出文件網址。
 
 function knowledgeDocUrl_() {
   var id = props_().getProperty('KNOWLEDGE_DOC_ID');
@@ -559,6 +568,8 @@ function knowledgeDocUrl_() {
 }
 
 function setupKnowledgeDoc() {
+  // Asks again for any permission left unticked on Google's consent screen (connecting to outside services is needed for the model and HackMD).
+  if (typeof ScriptApp.requireAllScopes === 'function') ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'updateKnowledgeDoc') ScriptApp.deleteTrigger(t);
   });
