@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { db } from '../../db';
+import { AskGuide } from './AskGuide';
 import { ShortcutGuide } from './ShortcutGuide';
 import { sheetsLink } from '../../db/sheetsLink';
 import { useLedgerUnsent, useSheetsLinkStatus } from '../sync/useSheetsLinkStatus';
@@ -234,6 +235,8 @@ export function GoogleSheetsSettings({ onBack }: { onBack: () => void }) {
       {linked && <LedgerRestore offer={s.restoreOffer} supported={!!s.scriptFeatures.includes('ledgerRestore')} lastSyncAt={s.lastSyncAt} />}
 
       {linked && <ShortcutGuide url={s.url} secret={s.key} supported={!!s.scriptFeatures.includes('quickAddType')} />}
+
+      {linked && <AskGuide supported={s.scriptFeatures.includes('ask')} askReady={s.askReady} docUrl={s.knowledgeDocUrl} />}
 
       {linked && (
         <div className="setgroup">

@@ -43,13 +43,21 @@ function doPost(e) {
     recordFailedSecret_();
     return json_({ ok: false, error: 'secret', message: '同步金鑰不正確。' });
   }
+  // Asking takes a while and touches no sheet, so it does not wait for (or hold up) a sync.
+  if (req.action === 'ask') {
+    try {
+      return json_(ask_(req.messages));
+    } catch (err) {
+      return json_({ ok: false, error: 'llm', message: String((err && err.message) || err) });
+    }
+  }
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return json_({ ok: false, error: 'busy', message: '另一個同步正在進行，請稍後再試。' });
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     switch (req.action) {
       case 'ping':
-        return json_({ ok: true, spreadsheetUrl: ss.getUrl(), name: ss.getName(), resourcesGid: resourceSheet_(ss).getSheetId(), imageFolder: IMAGE_FOLDER_PATH, features: ['quickAdd', 'quickAddType', 'ledgerRestore'] });
+        return json_({ ok: true, spreadsheetUrl: ss.getUrl(), name: ss.getName(), resourcesGid: resourceSheet_(ss).getSheetId(), imageFolder: IMAGE_FOLDER_PATH, features: ['quickAdd', 'quickAddType', 'ledgerRestore', 'ask', 'knowledgeDoc'], askReady: !!llmConfig_(), knowledgeDocUrl: knowledgeDocUrl_() });
       case 'sync': {
         var blocked = rawGuard_(ss, req.raw, req.allowEmpty === true);
         if (blocked) return json_(blocked);
@@ -481,4 +489,156 @@ function getImages_(names, known) {
     return { name: name, id: id, modified: modified, mime: blob.getContentType(), base64: Utilities.base64Encode(blob.getBytes()) };
   });
   return { ok: true, images: images };
+}
+
+/* ---------- 問你喔：把問題轉給語言模型（OpenAI 相容的 /chat/completions） ---------- */
+// 在 Apps Script「專案設定 › 指令碼屬性」加入 LLM_BASE_URL、LLM_MODEL、LLM_API_KEY。金鑰只放在這裡。
+
+var MAX_ASK_CHARS = 200000;
+
+function props_() {
+  return PropertiesService.getScriptProperties();
+}
+
+function llmConfig_() {
+  var p = props_();
+  var base = String(p.getProperty('LLM_BASE_URL') || '').trim().replace(/\/+$/, '');
+  var model = String(p.getProperty('LLM_MODEL') || '').trim();
+  var key = String(p.getProperty('LLM_API_KEY') || '').trim();
+  return base && model && key ? { base: base, model: model, key: key } : null;
+}
+
+function ask_(messages) {
+  var cfg = llmConfig_();
+  if (!cfg) return { ok: false, error: 'llm', message: '還沒設定語言模型。請在 Apps Script「專案設定 › 指令碼屬性」加入 LLM_BASE_URL、LLM_MODEL、LLM_API_KEY。' };
+  if (!Array.isArray(messages) || !messages.length) return { ok: false, error: 'protocol', message: '沒有收到問題。' };
+  var size = 0;
+  var clean = messages.map(function (m) {
+    var role = m && m.role === 'system' ? 'system' : 'user';
+    var content = String((m && m.content) || '');
+    size += content.length;
+    return { role: role, content: content };
+  });
+  if (size > MAX_ASK_CHARS) return { ok: false, error: 'protocol', message: '問題附帶的資料太長。' };
+
+  var res = UrlFetchApp.fetch(cfg.base + '/chat/completions', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + cfg.key },
+    payload: JSON.stringify({ model: cfg.model, messages: clean, temperature: 0.2 }),
+    muteHttpExceptions: true
+  });
+  var code = res.getResponseCode();
+  var body = res.getContentText();
+  if (code !== 200) {
+    var hint = code === 401 || code === 403 ? '金鑰無效或沒有權限' : code === 429 ? '額度用完或太頻繁，請稍後再試' : '服務暫時無法使用';
+    return { ok: false, error: 'llm', message: '語言模型回應錯誤（' + code + '，' + hint + '）。' + String(body).slice(0, 160) };
+  }
+  var data;
+  try {
+    data = JSON.parse(body);
+  } catch (err) {
+    return { ok: false, error: 'llm', message: '語言模型的回應無法讀取。' };
+  }
+  var answer = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  if (!answer) return { ok: false, error: 'llm', message: '語言模型沒有給出回答，請換個問法再試。' };
+
+  var month = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM');
+  var countKey = 'askCount_' + month;
+  var count = Number(props_().getProperty(countKey) || '0') + 1;
+  props_().setProperty(countKey, String(count));
+  return { ok: true, answer: String(answer), model: cfg.model, usage: data.usage || null, month: month, monthCount: count };
+}
+
+/* ---------- Claude 知識庫：每小時把資源整理成一份 Google 文件（不含記帳） ---------- */
+// 第一次使用：在編輯器上方選「setupKnowledgeDoc」，按「執行」並授權。執行紀錄會印出文件網址。
+
+function knowledgeDocUrl_() {
+  var id = props_().getProperty('KNOWLEDGE_DOC_ID');
+  return id ? 'https://docs.google.com/document/d/' + id + '/edit' : '';
+}
+
+function setupKnowledgeDoc() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'updateKnowledgeDoc') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('updateKnowledgeDoc').timeBased().everyHours(1).create();
+  props_().deleteProperty('KNOWLEDGE_HASH');
+  var r = updateKnowledgeDoc();
+  Logger.log('CzechMate 知識庫：' + r.url);
+  return r;
+}
+
+/** HackMD note link → its Markdown download link; null for other sites. */
+function hackmdDownload_(url) {
+  var m = String(url || '').match(/^https?:\/\/hackmd\.io(\/[^?#]*)/i);
+  if (!m) return null;
+  var path = m[1].replace(/\/(edit|publish|both|download)\/?$/, '').replace(/\/+$/, '');
+  return path && path !== '/' ? 'https://hackmd.io' + path + '/download' : null;
+}
+
+function noteMarkdown_(url) {
+  var dl = hackmdDownload_(url);
+  if (!dl) return '';
+  try {
+    var res = UrlFetchApp.fetch(dl, { muteHttpExceptions: true, followRedirects: true });
+    return res.getResponseCode() === 200 ? String(res.getContentText()) : '';
+  } catch (err) {
+    return '';
+  }
+}
+
+/** Small string hash, to skip rewriting the document when nothing changed. */
+function hash_(s) {
+  var h = 5381;
+  for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) | 0;
+  return String(h >>> 0) + ':' + s.length;
+}
+
+/** The document's sections: one per resource, with the HackMD note's full text where there is one. */
+function knowledgeEntries_(ss) {
+  var rows = getResources_(ss).rows;
+  return rows.map(function (r, i) {
+    var v = r.values;
+    var meta = [v['類型'], v['階段'], v['標籤'] ? '標籤：' + String(v['標籤']).split(/[;；]/).join('、') : ''].filter(String).join('｜');
+    return { n: i + 1, title: v['標題'] || '（無標題）', meta: meta, url: v['網址'] || '', content: v['內容'] || '', note: noteMarkdown_(v['網址']) };
+  });
+}
+
+function updateKnowledgeDoc() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var entries = knowledgeEntries_(ss);
+  var digest = hash_(JSON.stringify(entries));
+  var p = props_();
+  var id = p.getProperty('KNOWLEDGE_DOC_ID');
+  var doc = null;
+  if (id) {
+    try { doc = DocumentApp.openById(id); } catch (err) { doc = null; }
+  }
+  if (doc && p.getProperty('KNOWLEDGE_HASH') === digest) return { url: knowledgeDocUrl_(), changed: false, entries: entries.length };
+  if (!doc) {
+    doc = DocumentApp.create('CzechMate 知識庫');
+    p.setProperty('KNOWLEDGE_DOC_ID', doc.getId());
+    // Keep it next to the spreadsheet.
+    var parents = DriveApp.getFileById(ss.getId()).getParents();
+    if (parents.hasNext()) DriveApp.getFileById(doc.getId()).moveTo(parents.next());
+  }
+  var body = doc.getBody();
+  body.clear();
+  body.appendParagraph('CzechMate 知識庫').setHeading(DocumentApp.ParagraphHeading.TITLE);
+  body.appendParagraph('由試算表「資源」工作表自動產生，每小時更新；請不要手動編輯。更新時間：' +
+    Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy/MM/dd HH:mm') + '。共 ' + entries.length + ' 筆資源。');
+  entries.forEach(function (e) {
+    body.appendParagraph('[' + e.n + '] ' + e.title).setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    if (e.meta) body.appendParagraph(e.meta);
+    if (e.url) body.appendParagraph('原文網址：' + e.url);
+    if (e.content) body.appendParagraph(e.content);
+    if (e.note) {
+      body.appendParagraph('HackMD 筆記全文').setHeading(DocumentApp.ParagraphHeading.HEADING3);
+      body.appendParagraph(e.note);
+    }
+  });
+  doc.saveAndClose();
+  p.setProperty('KNOWLEDGE_HASH', digest);
+  return { url: knowledgeDocUrl_(), changed: true, entries: entries.length };
 }

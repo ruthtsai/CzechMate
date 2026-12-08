@@ -231,7 +231,7 @@ describe('quickAdd from the iOS share sheet', () => {
   });
 
   it('tells the app the script supports quickAdd', () => {
-    expect(makeEnv('s').post({ action: 'ping' }).features).toEqual(['quickAdd', 'quickAddType', 'ledgerRestore']);
+    expect(makeEnv('s').post({ action: 'ping' }).features).toEqual(['quickAdd', 'quickAddType', 'ledgerRestore', 'ask', 'knowledgeDoc']);
   });
 });
 

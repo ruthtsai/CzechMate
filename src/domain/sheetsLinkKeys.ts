@@ -6,7 +6,7 @@ export const LINK_CREDENTIAL_KEYS = ['gsUrl', 'gsSecret'] as const;
 /** What this phone remembers about its current link: cleared on unlinking; backups carry at most the credentials. */
 export const LINK_STATE_KEYS = [
   ...LINK_CREDENTIAL_KEYS,
-  'gsSheetUrl', 'gsSheetName', 'gsResourcesGid', 'gsScriptImageFolder', 'gsScriptFeatures',
+  'gsSheetUrl', 'gsSheetName', 'gsResourcesGid', 'gsScriptImageFolder', 'gsScriptFeatures', 'gsAskReady', 'gsKnowledgeDocUrl',
   'gsLastSyncAt', 'gsLastPullAt', 'gsLastError', 'gsPullErrors', 'gsSyncLog',
   'gsLedgerOwner', 'gsRestoreOffer', 'gsPushedFingerprint',
   'gsDirty' // no longer written; listed so unlinking clears it from older versions

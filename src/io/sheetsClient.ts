@@ -5,7 +5,7 @@ import type { SheetData } from './exportRows';
 
 export const PROTOCOL = 1;
 
-export type SheetsErrorCode = 'secret' | 'protocol' | 'busy' | 'exception' | 'network' | 'config' | 'wouldErase';
+export type SheetsErrorCode = 'secret' | 'protocol' | 'busy' | 'exception' | 'network' | 'config' | 'wouldErase' | 'llm';
 
 export class SheetsError extends Error {
   constructor(public code: SheetsErrorCode, message: string) {
@@ -64,7 +64,11 @@ export async function callScript<T extends object>(cfg: SheetsConfig, action: st
   return data as T;
 }
 
-export interface PingResult { spreadsheetUrl: string; name: string; resourcesGid: number; imageFolder?: string; features?: string[] }
+export interface PingResult {
+  spreadsheetUrl: string; name: string; resourcesGid: number; imageFolder?: string; features?: string[];
+  /** Whether the script has a language model set up, and the knowledge document it keeps for Claude. */
+  askReady?: boolean; knowledgeDocUrl?: string;
+}
 export const ping = (cfg: SheetsConfig) => callScript<PingResult>(cfg, 'ping');
 
 /** Full ledger records kept in the sheet's hidden _記帳原始資料 tab, so a phone can restore from it. */
@@ -94,6 +98,11 @@ export const uploadImage = (cfg: SheetsConfig, name: string, mime: string, base6
 export interface RemoteImage { name: string; id?: string; modified?: string; mime?: string; base64?: string; missing?: boolean; unchanged?: boolean }
 export const getImages = (cfg: SheetsConfig, names: string[], known: Record<string, { id: string; modified: string }>) =>
   callScript<{ images: RemoteImage[] }>(cfg, 'getImages', { names, known });
+
+export interface ChatMessage { role: 'system' | 'user'; content: string }
+/** Sends a question to the language model set up in the script; the model's key never reaches the phone. */
+export const askModel = (cfg: SheetsConfig, messages: ChatMessage[]) =>
+  callScript<{ answer: string; model: string; month: string; monthCount: number }>(cfg, 'ask', { messages });
 
 /** Link that opens the 資源 sheet at a row. */
 export const sheetRowLink = (spreadsheetUrl: string, gid: number, row: number) =>

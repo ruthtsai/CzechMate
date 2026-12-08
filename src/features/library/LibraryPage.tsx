@@ -5,13 +5,14 @@ import { RESOURCE_TYPES, RESOURCE_TYPE_LABEL, STAGES, STAGE_LABEL, type Resource
 import { searchResources, searchSections, snippet, tagCounts, toTerms } from '../../domain/search';
 import { stripMarkdown } from '../../domain/markdown';
 import { canonicalNoteUrl, isHackmdNote } from '../../io/hackmd';
-import { IconBook, IconPlus } from '../../components/Icons';
+import { IconBook, IconChat, IconPlus } from '../../components/Icons';
 import { SearchBox } from '../../components/SearchBox';
 import { PageHeader } from '../../components/PageHeader';
 import { EmptyState } from '../../components/ui';
 import { Highlighted, ResourceCard } from './parts';
 import { useResourceEditors } from './ResourceEditors';
 import { useHandbookReader } from './HandbookReader';
+import { AskPanel } from './AskPanel';
 
 interface LibFilters { q: string; stage: 'all' | Stage; type: 'all' | ResourceType; tag: string | null }
 // Kept for the session so switching tabs keeps the search.
@@ -23,6 +24,7 @@ export function LibraryPage() {
   const sections = useLiveQuery(() => db.handbookSections.toArray(), [], []);
   const notes = useLiveQuery(async () => new Map((await db.noteCache.toArray()).map(n => [n.url, stripMarkdown(n.markdown)])), [], new Map<string, string>());
   const [f, setF] = useState<LibFilters>(remembered);
+  const [asking, setAsking] = useState(false);
   const set = (patch: Partial<LibFilters>) => setF(prev => (remembered = { ...prev, ...patch }));
 
   const tags = useMemo(() => tagCounts(resources ?? []), [resources]);
@@ -45,6 +47,12 @@ export function LibraryPage() {
       <PageHeader title="資源庫" />
       <main className="page">
         <SearchBox value={f.q} onSearch={q => set({ q })} placeholder="搜尋標題、內容、標籤或網址" label="搜尋資源" />
+        <button type="button" className="ask-entry" onClick={() => setAsking(true)}>
+          <IconChat width={18} height={18} />
+          <span className="t">問你喔</span>
+          <span className="muted small">用你的資料回答問題</span>
+          <span className="end muted">›</span>
+        </button>
 
         <div className="scroller" role="group" aria-label="階段篩選">
           <button type="button" className="fchip" aria-pressed={f.stage === 'all'} onClick={() => set({ stage: 'all' })}>全部階段</button>
@@ -121,6 +129,7 @@ export function LibraryPage() {
 
         <div className="fab-spacer" />
         <button type="button" className="fab" onClick={() => editResource()}><IconPlus />新增資源</button>
+        <AskPanel open={asking} onClose={() => setAsking(false)} />
       </main>
     </>
   );

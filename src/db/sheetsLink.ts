@@ -37,6 +37,9 @@ export interface SheetsLinkStatus {
   /** What the deployed script supports and which folder it uses; unset when it never said. */
   scriptFeatures: string[];
   scriptImageFolder?: string;
+  /** Whether the script has a language model set up for 問你喔, and the knowledge document it keeps for Claude. */
+  askReady: boolean;
+  knowledgeDocUrl: string;
   autoSync: boolean;
   imageFolder: string;
 }
@@ -156,6 +159,8 @@ export function createSheetsLink({ remote, now = Date.now, isOnline = () => navi
         restoreOffer: (v.gsRestoreOffer as RestoreOffer | undefined) ?? undefined,
         scriptFeatures: list(v.gsScriptFeatures),
         scriptImageFolder: typeof v.gsScriptImageFolder === 'string' ? v.gsScriptImageFolder : undefined,
+        askReady: v.gsAskReady === true,
+        knowledgeDocUrl: str(v.gsKnowledgeDocUrl),
         autoSync: v.gsAutoSync !== false,
         imageFolder: normalizeFolderPath(str(v.gsImageFolder) || DEFAULT_IMAGE_FOLDER)
       };
@@ -193,7 +198,8 @@ export function createSheetsLink({ remote, now = Date.now, isOnline = () => navi
       await db.settings.delete('gsRestoreOffer');
       await Promise.all([
         setSetting('gsUrl', u), setSetting('gsSheetUrl', r.spreadsheetUrl), setSetting('gsSheetName', r.name), setSetting('gsResourcesGid', r.resourcesGid),
-        setSetting('gsScriptImageFolder', r.imageFolder ?? ''), setSetting('gsScriptFeatures', r.features ?? []), setSetting('gsLastError', '')
+        setSetting('gsScriptImageFolder', r.imageFolder ?? ''), setSetting('gsScriptFeatures', r.features ?? []), setSetting('gsLastError', ''),
+        setSetting('gsAskReady', r.askReady === true), setSetting('gsKnowledgeDocUrl', r.knowledgeDocUrl ?? '')
       ]);
       onLinked?.(r.name);
       try {
@@ -235,7 +241,10 @@ export function createSheetsLink({ remote, now = Date.now, isOnline = () => navi
     async testConnection(): Promise<{ imageFolder: string }> {
       const r = await ping(await config());
       const imageFolder = r.imageFolder ?? '';
-      await Promise.all([setSetting('gsScriptImageFolder', imageFolder), setSetting('gsScriptFeatures', r.features ?? [])]);
+      await Promise.all([
+        setSetting('gsScriptImageFolder', imageFolder), setSetting('gsScriptFeatures', r.features ?? []),
+        setSetting('gsAskReady', r.askReady === true), setSetting('gsKnowledgeDocUrl', r.knowledgeDocUrl ?? '')
+      ]);
       return { imageFolder };
     },
 

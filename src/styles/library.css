@@ -74,3 +74,19 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1
    SVG icons are usually white glyphs, so show them as small dark tiles in a row. */
 .md div:has(> a > img[src$=".svg"]) { display: inline-block; margin: 0 6px 6px 0; vertical-align: middle; }
 .md a > img[src$=".svg"] { width: 40px; height: 40px; padding: 7px; border-radius: 8px; background: #243229; object-fit: contain; }
+
+/* 問你喔 */
+.ask-entry { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; margin-top: -8px; padding: 10px 14px; color: var(--primary); text-align: left; background: var(--sage-surface); border: 0; border-radius: var(--r-card); }
+.ask-entry .t { font-weight: 600; }
+.ask-entry .end { margin-left: auto; }
+.ask-item { display: flex; flex-direction: column; gap: 10px; }
+.ask-q { display: flex; align-items: baseline; gap: 8px; }
+.ask-q b { flex: 1; font-size: 15px; }
+.ask-answer { display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
+.ask-answer p { margin: 0; }
+.cite { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; margin: 0 2px; padding: 0 5px; font-size: 12px; font-weight: 600; line-height: 1; vertical-align: 2px; color: var(--primary); background: var(--sage-surface); border: 0; border-radius: 6px; }
+.linkbtn.inline { min-height: 0; padding: 0; font-size: inherit; text-align: left; }
+.ask-refs { margin: 0; padding-left: 1.6em; font-size: 13px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; }
+.ask-kw { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ask-kw .chip { font-size: 13px; color: var(--text-primary); }
+.ask-kw .mini { display: inline-flex; align-items: center; text-decoration: none; }
