@@ -95,6 +95,8 @@ img { max-width: 100%; }
 }
 .banner svg { width: 20px; height: 20px; color: var(--warning); flex: none; }
 .banner b { color: var(--warning); font-weight: 600; }
+.banner-actions { margin-left: auto; display: flex; gap: 4px; flex: none; }
+.banner-actions .linkbtn { white-space: nowrap; }
 
 .empty {
   display: flex; flex-direction: column; align-items: center; gap: 12px;

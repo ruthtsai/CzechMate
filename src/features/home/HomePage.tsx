@@ -39,18 +39,22 @@ export function HomePage() {
   const openSettings = useOpenSettings();
   const pinned = useLiveQuery(async () => (await db.resources.filter(r => r.pinned).toArray()).sort((a, b) => (a.pinOrder ?? 0) - (b.pinOrder ?? 0)), [], []);
   const reminders = useLiveQuery(async () => {
-    const [lastExport, lastBackup, dismissed] = await Promise.all([
+    const [lastExport, lastBackup, dismissed, sheetSync, snoozed] = await Promise.all([
       getSetting<string | undefined>('lastExportAt', undefined),
       getSetting<string | undefined>('lastBackupAt', undefined),
-      getSetting<string | undefined>('exportReminderDismissedMonth', undefined)
+      getSetting<string | undefined>('exportReminderDismissedMonth', undefined),
+      getSetting<string | undefined>('gsLastSyncAt', undefined),
+      getSetting<string | undefined>('backupReminderSnoozedAt', undefined)
     ]);
+    const within14Days = (iso?: string) => !!iso && Date.now() - new Date(iso).getTime() <= 14 * 86_400_000;
     const hasData = (await db.expenses.count()) + (await db.resources.count()) > 0;
     const month = monthKey(today());
     const olderExpenses = await db.expenses.where('date').below(`${month}-01`).count();
     return {
       // A new month began and last month's expenses have not been exported yet (requirements SYS-03).
       exportDue: olderExpenses > 0 && (!lastExport || monthKey(lastExport.slice(0, 10)) < month) && dismissed !== month,
-      backupDue: hasData && (!lastBackup || Date.now() - new Date(lastBackup).getTime() > 14 * 86_400_000),
+      // A ledger synced to the sheet in the last 14 days is backed up there (with the restore copy), so no reminder.
+      backupDue: hasData && !within14Days(lastBackup) && !within14Days(sheetSync) && !within14Days(snoozed),
       month
     };
   }, [], { exportDue: false, backupDue: false, month: '' });
@@ -109,18 +113,21 @@ export function HomePage() {
           <div className="banner" role="note">
             <IconAlert />
             <span>新的月份到了，<b>該匯出上個月的記帳</b>。</span>
-            <span style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+            <span className="banner-actions">
               <button type="button" className="linkbtn" onClick={() => setSetting('exportReminderDismissedMonth', reminders.month)}>稍後</button>
               <button type="button" className="linkbtn" onClick={() => setExportOpen(true)}>匯出 ›</button>
             </span>
           </div>
         )}
         {reminders.backupDue && (
-          <button type="button" className="banner" onClick={() => openSettings()}>
+          <div className="banner" role="note">
             <IconAlert />
             <span>已超過 14 天沒有備份，<b>資料只存在這支手機上</b>。</span>
-            <span className="muted small" style={{ marginLeft: 'auto' }}>去備份 ›</span>
-          </button>
+            <span className="banner-actions">
+              <button type="button" className="linkbtn" onClick={() => setSetting('backupReminderSnoozedAt', new Date().toISOString())}>稍後</button>
+              <button type="button" className="linkbtn" onClick={() => openSettings()}>去備份 ›</button>
+            </span>
+          </div>
         )}
         {negative.length > 0 && (
           <button type="button" className="banner" onClick={showExchanges}>
