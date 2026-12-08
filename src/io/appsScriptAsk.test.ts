@@ -87,6 +87,18 @@ describe('knowledge document', () => {
     expect(env.docs).toHaveLength(1);
   });
 
+  it('reports each HackMD download, so a failing one shows in the execution log', () => {
+    const env = makeEnv('s');
+    fill(env);
+    env.sheet('資源').appendRow(['r3', '被擋的筆記', '筆記', '抵達後', 'https://hackmd.io/@me/blocked', '摘要', '', '', '', '']);
+    const r = env.api.updateKnowledgeDoc();
+    expect(r.notes).toEqual([
+      'HackMD 200（12 字）：https://hackmd.io/@me/drugs/download',
+      'HackMD 404：https://hackmd.io/@me/blocked/download → '
+    ]);
+    expect(env.docs[0].paragraphs.map(p => p.text)).toContain('摘要');
+  });
+
   it('reports the document link in ping', async () => {
     const { env, cfg } = linkedSheet();
     fill(env);

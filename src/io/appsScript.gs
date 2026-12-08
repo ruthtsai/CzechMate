@@ -577,15 +577,23 @@ function hackmdDownload_(url) {
   return path && path !== '/' ? 'https://hackmd.io' + path + '/download' : null;
 }
 
-function noteMarkdown_(url) {
+/** The note's Markdown, or '' when it cannot be downloaded. Each attempt is added to `log` for the execution log. */
+function noteMarkdown_(url, log) {
   var dl = hackmdDownload_(url);
   if (!dl) return '';
   try {
     var res = UrlFetchApp.fetch(dl, { muteHttpExceptions: true, followRedirects: true });
-    return res.getResponseCode() === 200 ? String(res.getContentText()) : '';
+    var code = res.getResponseCode();
+    var text = String(res.getContentText());
+    if (code === 200) {
+      log.push('HackMD 200（' + text.length + ' 字）：' + dl);
+      return text;
+    }
+    log.push('HackMD ' + code + '：' + dl + ' → ' + text.replace(/\s+/g, ' ').slice(0, 120));
   } catch (err) {
-    return '';
+    log.push('HackMD 連線失敗：' + dl + ' → ' + err);
   }
+  return '';
 }
 
 /** Small string hash, to skip rewriting the document when nothing changed. */
@@ -596,18 +604,20 @@ function hash_(s) {
 }
 
 /** The document's sections: one per resource, with the HackMD note's full text where there is one. */
-function knowledgeEntries_(ss) {
+function knowledgeEntries_(ss, log) {
   var rows = getResources_(ss).rows;
   return rows.map(function (r, i) {
     var v = r.values;
     var meta = [v['類型'], v['階段'], v['標籤'] ? '標籤：' + String(v['標籤']).split(/[;；]/).join('、') : ''].filter(String).join('｜');
-    return { n: i + 1, title: v['標題'] || '（無標題）', meta: meta, url: v['網址'] || '', content: v['內容'] || '', note: noteMarkdown_(v['網址']) };
+    return { n: i + 1, title: v['標題'] || '（無標題）', meta: meta, url: v['網址'] || '', content: v['內容'] || '', note: noteMarkdown_(v['網址'], log) };
   });
 }
 
 function updateKnowledgeDoc() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var entries = knowledgeEntries_(ss);
+  var log = [];
+  var entries = knowledgeEntries_(ss, log);
+  log.forEach(function (line) { Logger.log(line); });
   var digest = hash_(JSON.stringify(entries));
   var p = props_();
   var id = p.getProperty('KNOWLEDGE_DOC_ID');
@@ -615,7 +625,7 @@ function updateKnowledgeDoc() {
   if (id) {
     try { doc = DocumentApp.openById(id); } catch (err) { doc = null; }
   }
-  if (doc && p.getProperty('KNOWLEDGE_HASH') === digest) return { url: knowledgeDocUrl_(), changed: false, entries: entries.length };
+  if (doc && p.getProperty('KNOWLEDGE_HASH') === digest) return { url: knowledgeDocUrl_(), changed: false, entries: entries.length, notes: log };
   if (!doc) {
     doc = DocumentApp.create('CzechMate 知識庫');
     p.setProperty('KNOWLEDGE_DOC_ID', doc.getId());
@@ -640,5 +650,5 @@ function updateKnowledgeDoc() {
   });
   doc.saveAndClose();
   p.setProperty('KNOWLEDGE_HASH', digest);
-  return { url: knowledgeDocUrl_(), changed: true, entries: entries.length };
+  return { url: knowledgeDocUrl_(), changed: true, entries: entries.length, notes: log };
 }

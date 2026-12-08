@@ -159,8 +159,8 @@ export function makeEnv(secret: string, imageFolder?: string) {
   const api = new Function(...Object.keys(globals), `${src}\nreturn { doPost, doGet, setupKnowledgeDoc, updateKnowledgeDoc };`)(...Object.values(globals)) as {
     doPost: (e: unknown) => { text: string };
     doGet: () => { text: string };
-    setupKnowledgeDoc: () => { url: string; changed: boolean; entries: number };
-    updateKnowledgeDoc: () => { url: string; changed: boolean; entries: number };
+    setupKnowledgeDoc: () => { url: string; changed: boolean; entries: number; notes: string[] };
+    updateKnowledgeDoc: () => { url: string; changed: boolean; entries: number; notes: string[] };
   };
   const post = (body: object) => JSON.parse(api.doPost({ postData: { contents: JSON.stringify({ app: 'CzechMate', protocol: 1, secret, ...body }) } }).text);
   // The web app as the phone reaches it: the request body goes to doPost as is. There is one deployment, so the URL is ignored.
