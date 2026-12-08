@@ -6,7 +6,7 @@ import { DEFAULT_HANDBOOK_SOURCES } from '../../db/seed';
 
 const PROPS: [string, string][] = [
   ['LLM_BASE_URL', 'https://api.banana2556.com/v1'],
-  ['LLM_MODEL', 'openai/gpt-oss-20b'],
+  ['LLM_MODEL', 'grok-4.7'],
   ['LLM_API_KEY', '（你的金鑰，只貼在這裡）']
 ];
 
